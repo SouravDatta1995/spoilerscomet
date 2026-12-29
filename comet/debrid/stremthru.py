@@ -1,6 +1,7 @@
 import asyncio
 from urllib.parse import quote, unquote
 
+import aiohttp
 from RTN import normalize_title, parse, title_match
 
 from comet.core.execution import get_executor
@@ -281,7 +282,7 @@ class StremThru:
         if not torrent_hashes:
             return [], []
 
-        url = "https://api.torbox.app/v1/api/torrents/checkcached?format=object&list_files=true"
+        url = "https://api.torbox.app/v1/api/torrents/checkcached?format=list&list_files=true"
         headers = {
             "Authorization": f"Bearer {self.store_token}",
             "Content-Type": "application/json",
@@ -295,7 +296,7 @@ class StremThru:
         )
 
         try:
-            timeout_setting = aiohttp.ClientTimeout(total=10.0)
+            timeout_setting = aiohttp.ClientTimeout(total=25.0)
             async with self.session.post(
                 url, headers=headers, json=payload, timeout=timeout_setting
             ) as response:
@@ -311,13 +312,17 @@ class StremThru:
             return [], []
 
         torbox_data = result.get("data")
-        if not isinstance(torbox_data, dict):
+        if isinstance(torbox_data, list):
+            torrents_iter = ((t.get("hash") if isinstance(t, dict) else None, t) for t in torbox_data)
+        elif isinstance(torbox_data, dict):
+            torrents_iter = torbox_data.items()
+        else:
             return [], []
 
         prepared = []
         filenames = []
 
-        for info_hash, torrent in torbox_data.items():
+        for info_hash, torrent in torrents_iter:
             if not isinstance(torrent, dict):
                 continue
 
